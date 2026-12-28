@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Stacja łączności na Księżycu</title>
+<meta name="claude:search" content="Interaktywny model 3D stacji łączności na Księżycu w three.js. Można obracać i przybliżać widok, ustawić azymut i elewację anteny parabolicznej i nakierować ją na Ziemię, sterować dwojgiem drzwi śluzy z blokadą i ciśnieniem i przeczytać dane stacji. Ciemna scena z szarym terenem i jasny panel sterowania. Interactive 3D moon base, lunar communication station.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--tlo:#dedcd6;--pole:#cbc8c0;--tekst:#1d1c1a;--drugi:#54514b;--akcent:#b2470b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--tlo);color:var(--tekst);font:16px/1.45 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 350px}
+h1,h2{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:600;margin:0;text-wrap:balance}
+h1{font-size:34px;line-height:1.05}h2{font-size:21px}
+p{margin:0}
+#scena{position:relative;height:100%;background:#08090c;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#komunikat{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center;color:#eceae5;pointer-events:none}
+aside{padding:26px 24px;overflow-y:auto;display:flex;flex-direction:column;gap:26px}
+section{display:grid;gap:12px}
+button{font:500 16px Barlow,system-ui,sans-serif;min-height:44px;padding:8px 14px;border:0;border-radius:4px;background:var(--pole);color:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:hover{background:#bcb8ae}
+button.glowny{background:var(--akcent);color:#fff}button.glowny:hover{background:#963a07}
+button[aria-pressed=true]{background:var(--tekst);color:#fff}
+:focus-visible{outline:3px solid var(--akcent);outline-offset:2px}
+#widoki button:first-child{grid-column:1/-1}
+#widoki{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+label{display:flex;justify-content:space-between}
+output,dd{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;margin:-6px 0;accent-color:var(--akcent);cursor:pointer}
+.stan{color:var(--drugi)}.stan.ok{color:#1d1c1a;font-weight:600}
+dl{margin:0;display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:7px 16px}
+dt{color:var(--drugi)}dd{margin:0;text-align:right;font-weight:500}
+small{font-size:14px;color:var(--drugi)}
+@media(max-width:760px){
+  body{grid-template-columns:minmax(0,1fr);grid-template-rows:54% minmax(0,1fr)}
+  aside{padding:18px 16px 28px;gap:22px}h1{font-size:27px}
+}
+</style>
+</head>
+<body>
+<main id="scena"><p id="komunikat" role="status">Wczytywanie modelu…</p></main>
+
+<aside>
+  <section>
+    <h1>Stacja łączności na Księżycu</h1>
+    <small>Przeciągnij, aby obrócić. Kółko myszy lub dwa palce przybliżają widok.</small>
+    <div id="widoki" role="group" aria-label="Widok kamery">
+      <button data-widok="calosc">Cała stacja</button>
+      <button data-widok="wnetrze">Wnętrze</button>
+      <button data-widok="sluza">Śluza</button>
+      <button data-widok="przedsionek">Przedsionek</button>
+      <button data-widok="antena">Antena</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Antena paraboliczna</h2>
+    <label for="azymut">Azymut <output id="azymutWartosc" for="azymut"></output></label>
+    <input id="azymut" type="range" min="0" max="359" step="1" value="145">
+    <label for="elewacja">Elewacja <output id="elewacjaWartosc" for="elewacja"></output></label>
+    <input id="elewacja" type="range" min="0" max="90" step="1" value="30">
+    <button id="ziemia" class="glowny">Nakieruj na Ziemię</button>
+    <p id="lacze" class="stan" role="status"></p>
+  </section>
+
+  <section>
+    <h2>Śluza</h2>
+    <button id="zew">Otwórz drzwi zewnętrzne</button>
+    <button id="wew">Otwórz drzwi wewnętrzne</button>
+    <label>Ciśnienie w przedsionku <output id="cisnienie">101 kPa</output></label>
+    <p id="drzwiStan" class="stan" role="status">Oboje drzwi zamknięte</p>
+  </section>
+
+  <section>
+    <h2>Dane stacji</h2>
+    <dl>
+      <dt>Załoga</dt><dd>3 osoby</dd>
+      <dt>Moduł</dt><dd>8 m × 4 m</dd>
+      <dt>Zasilanie</dt><dd>panele, ok. 7 kW</dd>
+      <dt>Średnica anteny</dt><dd>3 m</dd>
+      <dt>Pasmo</dt><dd>X, 8,4 GHz</dd>
+      <dt>Zysk anteny</dt><dd>ok. 46 dBi</dd>
+      <dt>Szerokość wiązki</dt><dd>ok. 0,8°</dd>
+      <dt>Odległość do Ziemi</dt><dd>384 400 km</dd>
+      <dt>Opóźnienie sygnału</dt><dd>1,28 s</dd>
+    </dl>
+    <small>Wartości przyjęte lub obliczone na potrzeby projektu. Wielkość i odległość Ziemi w scenie są umowne.</small>
+  </section>
+</aside>
+
+<script src="model.js"></script>
+<script>
+setTimeout(() => {
+  const k = document.getElementById('komunikat');
+  if (k && !window.start3D) k.textContent = 'Nie udało się pobrać biblioteki three.js. Sprawdź połączenie z internetem i odśwież stronę.';
+}, 15000);
+</script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ---------- USTAWIENIA ----------
+// Własny model: wgraj plik .glb obok index.html i wpisz jego nazwę, np. 'stacja.glb'.
+// Pusty napis = model zapisany w model.js.
+const PLIK_MODELU = 'projekt.glb';
+
+const AZYMUT_START = 145;           // kierunek anteny zapisany w modelu [°]
+const AZYMUT_ZIEMI = 20;            // [°]
+const ELEWACJA_START = 30;          // pochylenie czaszy po otwarciu strony [°]
+const ELEWACJA_ZIEMI = 50;          // [°]
+const ELEWACJA_MODELU = 50;         // pochylenie czaszy zapisane w modelu [°]
+const KAT_DRZWI = { zew: 95, wew: 90 };   // kąt otwarcia [°]
+const OS_ANTENY = [-8.2, 3, 0];     // środek obrotu (x, wysokość, z) [m]
+const OS_ELEWACJI = [-8.2, 3.95, 0]; // oś pochylania czaszy
+const ZAWIAS = { zew: [6.42, 2.7, -1], wew: [3.91, 2.7, 0.87] };
+const WIDOKI = {                    // położenie kamery i punkt, na który patrzy
+  calosc:  [[-13, 9, 21],      [0, 2, 0]],
+  wnetrze: [[-0.6, 3.1, 5.6],  [-0.6, 2.7, 0]],
+  sluza:   [[13, 4.6, 6.5],    [6.6, 2.3, 0]],
+  przedsionek: [[-1.6, 3.3, 0.8], [3.4, 2.7, 0]],
+  antena:  [[-10.9, 1, 4.9],   [-8, 5.7, 0]]
+};
+
+window.start3D = true;
+
+// ---------- SCENA ----------
+const $ = id => document.getElementById(id);
+const kontener = $('scena'), komunikat = $('komunikat');
+const bezAnimacji = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rad = THREE.MathUtils.degToRad;
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (e) {
+  komunikat.textContent = 'Ta przeglądarka nie obsługuje WebGL, więc nie może pokazać modelu 3D.';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+kontener.prepend(renderer.domElement);
+
+const scena = new THREE.Scene();
+scena.background = new THREE.Color(0x08090c);
+const kamera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
+const sterowanie = new OrbitControls(kamera, renderer.domElement);
+sterowanie.minDistance = 2.5;
+sterowanie.maxDistance = 34;
+sterowanie.maxPolarAngle = rad(140);
+sterowanie.enablePan = false;
+
+// ---------- ŚWIATŁO ----------
+scena.add(new THREE.HemisphereLight(0xffffff, 0x6b6862, 1.3));
+const slonce = new THREE.DirectionalLight(0xfff6e8, 3.2);
+slonce.position.set(-14, 22, 20);
+slonce.castShadow = true;
+slonce.shadow.mapSize.set(2048, 2048);
+slonce.shadow.normalBias = 0.05;
+Object.assign(slonce.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, far: 90 });
+scena.add(slonce);
+const lampa = new THREE.PointLight(0xfff1d8, 14, 9);
+lampa.position.set(-0.6, 4.1, 0);
+scena.add(lampa);
+const lampaSluzy = new THREE.PointLight(0xfff1d8, 3, 4);
+lampaSluzy.position.set(5.2, 3.4, 0);
+scena.add(lampaSluzy);
+
+// ---------- GWIAZDY, ZIEMIA, WIĄZKA ----------
+const gwiazdy = [];
+for (let i = 0; i < 900; i++) {
+  const v = new THREE.Vector3().randomDirection().multiplyScalar(200);
+  v.y = Math.abs(v.y);
+  gwiazdy.push(v);
+}
+scena.add(new THREE.Points(
+  new THREE.BufferGeometry().setFromPoints(gwiazdy),
+  new THREE.PointsMaterial({ color: 0xcfd3da, size: 1.4, sizeAttenuation: false })
+));
+
+function kierunek(az, el) {           // azymut i elewacja [°] -> wektor jednostkowy
+  return [Math.sin(rad(az)) * Math.cos(rad(el)), Math.sin(rad(el)), -Math.cos(rad(az)) * Math.cos(rad(el))];
+}
+const kierunekZiemi = new THREE.Vector3(...kierunek(AZYMUT_ZIEMI, ELEWACJA_ZIEMI));
+const srodekCzaszy = new THREE.Vector3(...OS_ELEWACJI);
+const ziemia = new THREE.Mesh(
+  new THREE.SphereGeometry(6.5, 48, 32),
+  new THREE.MeshStandardMaterial({ map: teksturaZiemi(), roughness: 0.8 })
+);
+ziemia.position.copy(srodekCzaszy).addScaledVector(kierunekZiemi, 75);
+ziemia.rotation.set(0.4, -1.2, 0);
+scena.add(ziemia);
+
+const wiazka = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.7, 0.06, 68, 20, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xff8a3c, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide })
+);
+wiazka.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), kierunekZiemi);
+wiazka.position.copy(srodekCzaszy).addScaledVector(kierunekZiemi, 1.8 + 34);
+wiazka.visible = false;
+scena.add(wiazka);
+
+function teksturaZiemi() {           // uproszczone oceany, lądy i chmury
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1f5fa8'; g.fillRect(0, 0, 1024, 512);
+  const plamy = (kolor, srodki, r, n) => {
+    g.fillStyle = kolor;
+    for (const [x, y, s] of srodki) for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, d = Math.random() * r * s;
+      g.beginPath();
+      g.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, r * s * 0.35, r * s * 0.25, a, 0, 6.28);
+      g.fill();
+    }
+  };
+  plamy('#4d7d45', [[200,150,1.2],[290,320,1],[540,140,.8],[560,290,1.2],[720,140,1.6],[860,350,.7]], 70, 26);
+  plamy('#a59260', [[545,220,.7],[660,190,.6],[865,350,.4]], 60, 12);
+  g.fillStyle = '#eef3f6'; g.fillRect(0, 0, 1024, 26); g.fillRect(0, 478, 1024, 34);
+  g.globalAlpha = 0.45; g.fillStyle = '#ffffff';
+  for (let i = 0; i < 110; i++) {
+    g.beginPath();
+    g.ellipse(Math.random() * 1024, 40 + Math.random() * 430, 20 + Math.random() * 60, 3 + Math.random() * 8, Math.random() * 0.5 - 0.25, 0, 6.28);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ---------- MODEL ----------
+let antena, czasza;
+const drzwi = { zew: null, wew: null };
+// pozioma oś, wokół której pochyla się czasza
+const osPochylenia = new THREE.Vector3(...kierunek(AZYMUT_START, 0)).cross(new THREE.Vector3(0, 1, 0));
+
+// Szuka części po nazwie i wstawia ją do grupy, której środek leży na osi obrotu.
+function ruchoma(model, nazwa, os, rodzic = scena) {
+  let czesc;
+  model.traverse(o => { if (!czesc && o.name.toLowerCase().includes(nazwa)) czesc = o; });
+  if (!czesc) { console.warn('Brak w modelu części: ' + nazwa); return null; }
+  const grupa = new THREE.Group();
+  grupa.position.set(...os);
+  grupa.updateMatrixWorld(true);
+  rodzic.attach(grupa);
+  grupa.updateMatrixWorld(true);
+  grupa.attach(czesc);
+  return grupa;
+}
+
+async function wczytajModel() {
+  const loader = new GLTFLoader();
+  if (PLIK_MODELU) return (await loader.loadAsync(PLIK_MODELU)).scene;
+  const bajty = Uint8Array.from(atob(window.MODEL_GLB), z => z.charCodeAt(0));
+  return (await loader.parseAsync(bajty.buffer, '')).scene;
+}
+
+// ---------- STAN I ANIMACJE ----------
+const stan = { azymut: AZYMUT_START, azymutCel: AZYMUT_START, elewacja: ELEWACJA_START, elewacjaCel: ELEWACJA_START, kat: { zew: 0, wew: 0 }, otworz: null, cisnienie: 1, lot: null };
+const roznica = (a, b) => ((b - a + 540) % 360) - 180;      // najkrótsza droga po okręgu
+
+function pokazStan() {
+  const az = Math.round(stan.azymut + 360) % 360;
+  $('azymutWartosc').textContent = az + '°';
+  $('elewacjaWartosc').textContent = Math.round(stan.elewacja) + '°';
+  const odchylka = THREE.MathUtils.radToDeg(               // kąt między osią czaszy a Ziemią
+    new THREE.Vector3(...kierunek(stan.azymut, stan.elewacja)).angleTo(kierunekZiemi));
+  const jest = odchylka < 0.4;                              // połowa szerokości wiązki
+  wiazka.visible = jest;
+  const tekst = jest ? 'Łącze z Ziemią aktywne' : `Brak łącza, odchyłka ${Math.round(odchylka)}°`;
+  if ($('lacze').textContent !== tekst) $('lacze').textContent = tekst;
+  $('lacze').classList.toggle('ok', jest);
+}
+
+// Śluza: otwarte mogą być tylko jedne drzwi. Zewnętrzne otwierają się w próżni,
+// wewnętrzne przy pełnym ciśnieniu. Ciśnienie zmienia się, gdy oboje są zamknięte.
+// stan.otworz: 'zew', 'wew' albo null (oboje mają być zamknięte)
+function ruszSluze(dt) {
+  const { kat, otworz } = stan;
+  const krok = bezAnimacji ? 360 : 60 * dt;
+  let opis = 'Oboje drzwi zamknięte', ruch = false;
+  const zamykane = ['zew', 'wew'].filter(d => d !== otworz && kat[d] > 0);
+  if (zamykane.length) {
+    for (const d of zamykane) kat[d] = Math.max(0, kat[d] - krok);
+    opis = 'Zamykanie drzwi…'; ruch = true;
+  } else if (otworz) {
+    const potrzebne = otworz === 'zew' ? 0 : 1;
+    if (stan.cisnienie !== potrzebne) {
+      const k = bezAnimacji ? 1 : dt / 2.5;                 // 2,5 s na zmianę ciśnienia
+      stan.cisnienie = potrzebne ? Math.min(1, stan.cisnienie + k) : Math.max(0, stan.cisnienie - k);
+      opis = potrzebne ? 'Wyrównywanie ciśnienia z modułem…' : 'Odpompowywanie powietrza…'; ruch = true;
+    } else if (kat[otworz] < KAT_DRZWI[otworz]) {
+      kat[otworz] = Math.min(KAT_DRZWI[otworz], kat[otworz] + krok);
+      opis = 'Otwieranie drzwi…'; ruch = true;
+    } else opis = otworz === 'zew' ? 'Otwarte drzwi zewnętrzne' : 'Otwarte drzwi wewnętrzne';
+  }
+  $('cisnienie').textContent = Math.round(stan.cisnienie * 101) + ' kPa';
+  if ($('drzwiStan').textContent !== opis) $('drzwiStan').textContent = opis;
+  return ruch;
+}
+
+let czeka = false, poprzedni = 0;
+function odswiez() {                                        // rysuje tylko wtedy, gdy coś się zmienia
+  if (!czeka) { czeka = true; requestAnimationFrame(klatka); }
+}
+function klatka(t) {
+  czeka = false;
+  const dt = Math.min((t - poprzedni) / 1000, 0.05);
+  poprzedni = t;
+  let ruch = false;
+
+  const dAz = roznica(stan.azymut, stan.azymutCel);
+  if (dAz) {
+    const krok = bezAnimacji ? 360 : 45 * dt;               // 45°/s
+    stan.azymut = Math.abs(dAz) <= krok ? stan.azymutCel : (stan.azymut + Math.sign(dAz) * krok + 360) % 360;
+    ruch = true;
+    pokazStan();
+  }
+  const dEl = stan.elewacjaCel - stan.elewacja;
+  if (dEl) {
+    const krok = bezAnimacji ? 90 : 15 * dt;                // 15°/s
+    stan.elewacja = Math.abs(dEl) <= krok ? stan.elewacjaCel : stan.elewacja + Math.sign(dEl) * krok;
+    ruch = true;
+    pokazStan();
+  }
+  if (ruszSluze(dt)) ruch = true;
+  if (antena) antena.rotation.y = rad(AZYMUT_START - stan.azymut);
+  if (czasza) czasza.quaternion.setFromAxisAngle(osPochylenia, rad(stan.elewacja - ELEWACJA_MODELU));
+  for (const d of ['zew', 'wew']) if (drzwi[d]) drzwi[d].rotation.y = rad(stan.kat[d]);
+
+  if (stan.lot) {
+    const l = stan.lot;
+    l.p = bezAnimacji ? 1 : Math.min(l.p + dt / 1.1, 1);
+    const e = l.p * l.p * (3 - 2 * l.p);
+    kamera.position.lerpVectors(l.a, l.b, e);
+    sterowanie.target.lerpVectors(l.ta, l.tb, e);
+    if (l.p === 1) stan.lot = null;
+    ruch = true;
+  }
+  sterowanie.update();
+  if (kamera.position.y < 0.8) kamera.position.y = 0.8;     // kamera nie wchodzi pod teren
+  renderer.render(scena, kamera);
+  if (ruch) odswiez();
+}
+
+// ---------- STEROWANIE ----------
+const przyciski = document.querySelectorAll('[data-widok]');
+function zaznacz(nazwa) { przyciski.forEach(b => b.setAttribute('aria-pressed', b.dataset.widok === nazwa)); }
+function ustawWidok(nazwa, odRazu) {
+  const cel = new THREE.Vector3(...WIDOKI[nazwa][1]);
+  const poz = new THREE.Vector3(...WIDOKI[nazwa][0]);
+  if (nazwa !== 'antena') {                                 // na wąskim ekranie kamera staje dalej
+    poz.sub(cel).multiplyScalar(Math.max(1, Math.min(1.3, 1.35 / kamera.aspect))).add(cel);
+  }
+  if (odRazu) { kamera.position.copy(poz); sterowanie.target.copy(cel); }
+  else stan.lot = { p: 0, a: kamera.position.clone(), b: poz, ta: sterowanie.target.clone(), tb: cel };
+  zaznacz(nazwa);
+  odswiez();
+}
+przyciski.forEach(b => b.addEventListener('click', () => ustawWidok(b.dataset.widok)));
+sterowanie.addEventListener('start', () => { stan.lot = null; zaznacz(''); });
+sterowanie.addEventListener('change', odswiez);
+
+$('azymut').addEventListener('input', e => {
+  stan.azymut = stan.azymutCel = +e.target.value;
+  pokazStan(); odswiez();
+});
+$('elewacja').addEventListener('input', e => {
+  stan.elewacja = stan.elewacjaCel = +e.target.value;
+  pokazStan(); odswiez();
+});
+$('ziemia').addEventListener('click', () => {
+  stan.azymutCel = AZYMUT_ZIEMI;
+  $('azymut').value = AZYMUT_ZIEMI;
+  stan.elewacjaCel = ELEWACJA_ZIEMI;
+  $('elewacja').value = ELEWACJA_ZIEMI;
+  ustawWidok('antena');
+});
+const NAZWY = { zew: 'drzwi zewnętrzne', wew: 'drzwi wewnętrzne' };
+for (const d of ['zew', 'wew']) $(d).addEventListener('click', () => {
+  stan.otworz = stan.otworz === d ? null : d;
+  for (const k of ['zew', 'wew']) $(k).textContent = (stan.otworz === k ? 'Zamknij ' : 'Otwórz ') + NAZWY[k];
+  ustawWidok(d === 'zew' ? 'sluza' : 'przedsionek');
+});
+
+function rozmiar() {
+  const w = kontener.clientWidth, h = kontener.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  kamera.aspect = w / h;
+  kamera.updateProjectionMatrix();
+  odswiez();
+}
+new ResizeObserver(rozmiar).observe(kontener);
+
+// ---------- START ----------
+rozmiar();
+ustawWidok('calosc', true);
+pokazStan();
+try {
+  const model = await wczytajModel();
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = !o.material.transparent;                 // szkło nie rzuca cienia
+    o.receiveShadow = true;
+  });
+  scena.add(model);
+  model.updateMatrixWorld(true);
+  antena = ruchoma(model, 'antena_obrotowa', OS_ANTENY);
+  if (antena) czasza = ruchoma(antena, 'antena_czasza', OS_ELEWACJI, antena);
+  if (!czasza) {                                            // model bez osobnej czaszy: stała elewacja
+    stan.elewacja = stan.elewacjaCel = ELEWACJA_MODELU;
+    $('elewacja').value = ELEWACJA_MODELU;
+    $('elewacja').disabled = true;
+    pokazStan();
+  }
+  drzwi.zew = ruchoma(model, 'drzwi_sluzy', ZAWIAS.zew);
+  drzwi.wew = ruchoma(model, 'drzwi_wewnetrzne', ZAWIAS.wew);
+  for (const d of ['zew', 'wew']) $(d).disabled = !drzwi[d];
+  komunikat.remove();
+  odswiez();
+} catch (e) {
+  console.error(e);
+  komunikat.textContent = 'Nie udało się wczytać modelu. Sprawdź, czy plik modelu leży obok index.html.';
+}
+</script>
+</body>
+</html>
